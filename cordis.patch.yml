@@ -1,0 +1,4 @@
+- insert:
+    - id: azure-history-compat
+      name: dsh-azure-compat
+      config: {}

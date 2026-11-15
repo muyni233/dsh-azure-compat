@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Azure history compatibility",
+    "description": "Adds Azure cross-resource history compatibility under Settings → Models → Edit provider → Customized settings, using the native Apply/Cancel flow. Disabled by default and scoped to one pi-ai provider’s HTTP Responses requests. Cleans resource-bound IDs and encrypted reasoning replay without editing local history, text or tool-call pairing; may reduce reasoning continuity and prompt-cache hits. Remote-only or opaque task history is refused rather than silently lost. Turn off the switch to keep future requests unchanged. Preserves the Codex User-Agent switch. Actual history cleanup adds one expandable, native-style Chat notice per turn; only counts are recorded, never stripped content. Does not grant Azure permissions. Requires DSH 0.2.2-rc.3."
+  }
+}
