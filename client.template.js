@@ -6,6 +6,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
     const NS = 'azure-history-compat';
     const CARD = 'settings.models.provider-card';
+    const CODEX_CARD = Symbol.for('dsh-codex-ua.provider-card');
     /* @inline-notice-definition */
     const styles = `
       .azure-compat-field { display: flex; flex-direction: column; gap: 6px; }
@@ -41,26 +42,28 @@ window.__ModuleLoader__.load({
       }
     `;
 
-    // The same version-pinned bridge as dsh-codex-ua (DSH 0.2.2-rc.3):
-    // own one portal mount inside the native custom-settings fold. No host
-    // node is moved, no handler/React internal/CSS-module class is patched.
-    // The slot supplies provider identity; the DOM is never used to infer it.
+    // DSH 0.2.2-rc.5's saved provider row renders ProviderEditor as a direct
+    // child. Bind only to its native fold and footer; nested model/extension
+    // controls are not an editor. The slot, not the DOM, supplies the route ID.
     function observeEditor(anchor, callbacks) {
-      const card = anchor?.closest('li');
+      const card = anchor?.closest(`[data-slot="${CARD}"]`)?.parentElement;
       const section = card?.parentElement?.parentElement;
-      if (!section) return () => {};
+      if (card?.tagName !== 'LI' || !section) return () => {};
       const mount = anchor.ownerDocument.createElement('div');
       mount.dataset.azureHistoryCompat = '';
       let current = null;
       let attempt = null;
       const locate = () => {
-        const details = card.querySelector('details');
-        const body = details?.querySelector(':scope > div');
+        const candidates = card.querySelectorAll(':scope > div:not([data-slot]) > details');
+        if (candidates.length !== 1) return null;
+        const details = candidates[0];
+        const body = details?.querySelector(':scope > summary + div');
+        const catalog = body?.lastElementChild;
         const editor = details?.parentElement;
         const buttons = editor?.lastElementChild ? [...editor.lastElementChild.children] : [];
-        if (!body || details.firstElementChild?.tagName !== 'SUMMARY' || buttons.length !== 2
-          || buttons.some(button => button.tagName !== 'BUTTON')) return null;
-        return { body, editor, cancel: buttons[0], apply: buttons[1] };
+        if (!catalog?.matches('section[aria-label]') || buttons.length !== 2
+          || buttons.some(button => !button.matches('button[type="button"]'))) return null;
+        return { body, catalog, editor, cancel: buttons[0], apply: buttons[1] };
       };
       const scan = () => {
         if (!card.isConnected) return;
@@ -80,7 +83,7 @@ window.__ModuleLoader__.load({
           else if (attempt.busy) attempt = null; // Failed native Apply keeps the draft.
         }
         if (next && mount.parentElement !== next.body) {
-          next.body.insertBefore(mount, next.body.lastElementChild);
+          next.body.insertBefore(mount, next.catalog);
         } else if (!next) mount.remove();
         callbacks.current.seat(next ? mount : null, next?.cancel.disabled ?? false);
       };
@@ -122,7 +125,7 @@ window.__ModuleLoader__.load({
             loading: 'Loading…', unavailable: 'Settings unavailable.', readOnly: 'Settings are read-only.',
             saving: 'Saving Azure history compatibility…', createFirst: 'Save the new provider first, then edit it to enable compatibility.',
             failed: 'Provider settings were saved, but Azure history compatibility was not. The draft is retained; edit this provider and apply again.',
-            collision: 'Another plugin owns a model-card extension that cannot be composed safely. Its UI was preserved. Use the azure_history_compat tool to configure Azure compatibility.',
+            collision: 'Another plugin owns the provider-card extension area. Disable the conflicting plugin to configure Azure compatibility here.',
           },
           zh: {
             label: 'Azure 跨资源历史兼容',
@@ -134,7 +137,7 @@ window.__ModuleLoader__.load({
             loading: '正在加载…', unavailable: '配置暂不可用。', readOnly: '当前配置只读。',
             saving: '正在保存 Azure 历史兼容设置…', createFirst: '新供应商请先保存，再编辑以开启兼容。',
             failed: '供应商设置已保存，但 Azure 历史兼容修改未保存。已保留草稿，请重新编辑此供应商后应用。',
-            collision: '其他插件占用了无法安全组合的模型卡片扩展，已保留其界面。可通过 azure_history_compat 工具配置 Azure 兼容。',
+            collision: '其他插件占用了供应商卡片扩展位。如需在此配置 Azure 兼容，请先停用冲突插件。',
           },
         }));
         const t = ctx.locale.bind(NS);
@@ -190,7 +193,7 @@ window.__ModuleLoader__.load({
           const disabled = !configured || !ready || !state.writable || seat.busy || status === 'saving';
           const message = !configured ? 'createFirst'
             : !ready ? state.status === 'loading' ? 'loading' : 'unavailable'
-              : !state.writable ? 'readOnly' : status === 'failed' ? 'failed' : status === 'saving' ? 'saving' : '';
+              : !state.writable ? 'readOnly' : '';
 
           async function persist(value) {
             if (!value || pending.current) return;
@@ -239,35 +242,32 @@ window.__ModuleLoader__.load({
               })),
             h('p', { id: `${id}-hint`, className: 'azure-compat-note' }, t('hint')),
             checked && h('p', { id: `${id}-warning`, className: 'azure-compat-note' }, t('warning')),
-            message && h('p', {
-              role: status === 'failed' ? 'alert' : 'status',
-              className: `azure-compat-note${status === 'failed' ? ' azure-compat-error' : ''}`,
-            }, t(message)));
+            message && h('p', { role: 'status', className: 'azure-compat-note' }, t(message)));
           return h(React.Fragment, null,
             h('span', { ref: anchor, hidden: true }, h('style', null, styles)),
             seat.body && createPortal(field, seat.body),
             !configured && !seat.body && h('p', { role: 'status', className: 'azure-compat-note' }, t('createFirst')),
-            !seat.body && (status === 'failed' || status === 'saving') && h('p', {
+            (status === 'failed' || status === 'saving') && h('p', {
               role: status === 'failed' ? 'alert' : 'status',
               className: `azure-compat-note${status === 'failed' ? ' azure-compat-error' : ''}`,
             }, t(status)));
         }
 
-        // This host seat is keyed, not additive. Keep the previous plain slot
-        // component (dsh-codex-ua 1.1.1) alive inside our composite, subscribed to
-        // its original registration's lifetime. Never change the other plugin.
+        // This host seat is keyed, not additive. Compose only the Codex card
+        // that explicitly opts in; leave any other winner under its own slot.
         // entries/subscribe/getVersion are public SlotRegistry source contracts
         // in the exact pinned DSH version; not React internals or private fields.
         const seatSubscribe = listener => ctx.slots.subscribe(CARD, listener);
         const seatVersion = () => ctx.slots.getVersion(CARD);
         const peers = () => ctx.slots.entries(CARD).filter(entry => entry.options.key === 'llm-pi-ai' && entry.component !== ProviderCard);
-        const plain = entry => !entry || (!entry.inject && !entry.store && !entry.locale
-          && (!entry.children || Object.keys(entry.children).length === 0) && typeof entry.component === 'function');
+        const compatiblePeer = entry => !entry || (typeof entry.component === 'function'
+          && entry.component[CODEX_CARD] === true && !entry.inject && !entry.store && !entry.locale
+          && (!entry.children || Object.keys(entry.children).length === 0));
         function ProviderCard(props) {
           React.useSyncExternalStore(seatSubscribe, seatVersion);
           const peer = peers()[0];
           return h(React.Fragment, null,
-            peer && plain(peer) && h(peer.component, { ...props, key: 'existing-provider-extension' }),
+            peer && compatiblePeer(peer) && h(peer.component, { ...props, key: 'existing-provider-extension' }),
             h(ProviderSwitch, { ...props, key: props.provider.provider }));
         }
 
@@ -295,7 +295,7 @@ window.__ModuleLoader__.load({
             const reconcile = () => {
               if (stopped) return;
               const peer = peers()[0];
-              const compatible = plain(peer);
+              const compatible = compatiblePeer(peer);
               const wanted = Math.min(-10, (peer?.options.priority ?? 0) - 1);
               setCollision(!compatible);
               if (off && (!compatible || priority !== wanted)) { const dispose = off; off = undefined; dispose(); }

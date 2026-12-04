@@ -10,7 +10,7 @@ const manifest = JSON.parse(read('package.json'));
 
 test('bundle uses an independent namespace and pinned host compatibility', () => {
   assert.equal(manifest.name, 'dsh-azure-compat');
-  assert.equal(manifest.engines.dsh, '0.2.2-rc.3');
+  assert.equal(manifest.engines.dsh, '0.2.2-rc.5');
   assert.equal(manifest.dependencies.undici, '8.11.2');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
   assert.match(read('cordis.patch.yml'), /id: azure-history-compat/);
@@ -30,7 +30,7 @@ test('every runtime resource is distributed; metadata is bilingual and complete'
     const { meta } = JSON.parse(read(`locale/${locale}.json`));
     assert.ok(meta.title && meta.description);
     assert.match(meta.description, /Responses/);
-    assert.match(meta.description, /0\.2\.2-rc\.3/);
+    assert.ok(meta.description.includes(manifest.engines.dsh), 'localized version matches the manifest');
     assert.equal(meta.detail, undefined, 'intentional README fallback, no missing image details');
   }
 });

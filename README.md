@@ -2,7 +2,7 @@
 
 # dsh-azure-compat
 
-为 **DeepSeek Harness 0.2.2-rc.3** 添加按供应商控制的 **Azure 跨资源历史兼容** 开关。
+为 **DeepSeek Harness 0.2.2-rc.5** 添加按供应商控制的 **Azure 跨资源历史兼容** 开关。
 
 解决切换 Azure 资源、或同一中转供应商在后台切换资源后，OpenAI Responses 历史中的资源绑定 ID / 加密推理无法重放的问题。**这是兼容降级，不是解密、权限授权或 CORS 修复，也不保证恢复所有历史。**
 
@@ -23,7 +23,7 @@ github:muyni233/dsh-azure-compat
 
 **默认全部关闭**，不自动修改任何现有供应商。配置按 provider route ID 保存，在当前 profile 的所有会话间共享；并发请求按各自请求开始时的开关隔离。关闭开关后，后续请求保持原样；已发出的请求不会回滚。
 
-可以与 **dsh-codex-ua 1.1.1** 同时使用，两者开关独立。本插件保留已有 Codex UA 卡片组件，不修改该插件的文件。当前 DSH 的卡片扩展是单个 keyed slot，因此对不支持安全组合的复杂第三方卡片扩展会保留原界面并显示提示，不强行覆盖。
+可以与 **dsh-codex-ua 2.0.0** 同时使用，两者开关独立。当前 DSH 的供应商卡片扩展位按适配器命名空间选取一个组件；遇到无法安全组合的第三方扩展时，保留原界面并提示用户，不强行覆盖。
 
 ## 剥离后的提示
 
@@ -65,24 +65,16 @@ github:muyni233/dsh-azure-compat
 - **响应**：不缓冲或重放模型输出，SSE/非流式响应由原 SDK 处理。请求中的 `stream: true/false` 均可清理，但请求必须经过 DSH pi-ai 推理作用域。
 - **范围**：不处理模型发现、Chat Completions、Anthropic、Gemini、WebSocket、`/responses/compact`、官方 DeepSeek 独立适配器、或绕过全局 Undici dispatcher 的自定义传输。自定义中间件在同一推理作用域和目标 endpoint 内发出的同类 Responses POST 也会匹配。
 - **请求体**：支持 JSON 字符串、字节和异步字节流，最多 **64 MiB**；过大、压缩或不可读取的自定义 body 会报错。变换后由 Undici 重新决定 HTTP 长度；其他请求头保持不变。
-- **界面**：精确适配 DSH **0.2.2-rc.3** 的原生编辑器结构，仅插入插件自己的 React portal，不移动宿主节点、不修改宿主事件、不使用 React 私有 API。升级 DSH 后需重新核验，不能据开关注册就断言视觉位置正确。
+- **界面**：精确适配 DSH **0.2.2-rc.5** 的原生编辑器结构，仅插入插件自己的 React portal，不移动宿主节点、不修改宿主事件、不使用 React 私有 API。升级 DSH 后需重新核验，不能据开关注册就断言视觉位置正确。
 - **保存**：原生供应商应用成功后，再通过 DSH 的 `settings.mutate` 保存本插件配置，两者**不是原子事务**。后一步失败会显示提示并保留草稿，重新编辑应用可重试；并发冲突不会静默覆盖配置。
 
 **代价：** 开启后可能损失加密推理连续性、历史 reasoning summary 和 prompt-cache 命中。这是主动兼容模式，适用于确实发生跨资源历史错误的路由，建议只对所需供应商开启。
 
-## Agent 工具
+## 配置与模型上下文
 
-`azure_history_compat` 与 UI 使用同一个 DSH 配置操作：
+开关由用户在供应商设置中配置。插件不注册模型可调用的工具，不注入提示词、消息或工具定义。清理提示只供用户查看，不会作为消息发送给模型。
 
-```js
-// 列出当前供应商的开关
-azure_history_compat({})
-// provider 是路由 ID，不是模型名或显示名称
-azure_history_compat({ provider: "your-azure-route", enabled: true })
-azure_history_compat({ provider: "your-azure-route", enabled: false })
-```
-
-配置命名空间为 `azure-history-compat`，配置结构为 `providers: { "provider-id": true }`。不存放密钥，也不包含全局强制开启开关。
+配置仍使用 `azure-history-compat` 命名空间，结构为 `providers: { "provider-id": true }`。此前保存的开关无需迁移，不存放密钥，也没有全局强制开关。
 
 ## 开发与验证
 
@@ -94,7 +86,7 @@ pnpm test
 pnpm pack
 ```
 
-[运行时集成测试](<test/runtime-integration.mjs>) 使用当前安装的 DSH pi-ai 适配器和真实 HTTP 接收端，仅合成凭据和本机地址；需在设置 `DSH_INSTALL_DIR`、`ELECTRON_RUN_AS_NODE=1` 后通过安装的 Electron 运行。测试不访问生产 Azure，不更改用户供应商。
+[运行时集成测试](<test/runtime-integration.mjs>) 通过已安装的 DSH 验证 `engines.dsh`，再用其 pi-ai 适配器访问本地 HTTP 接收端。设置 `DSH_INSTALL_DIR`、`ELECTRON_RUN_AS_NODE=1` 后用安装的 Electron 运行；可把本地 Codex UA 仓库目录作为脚本的第一个参数，额外验证两个插件同时启用与各自关闭。测试不使用真实凭据、不访问生产 Azure，也不更改用户供应商。
 
 未使用真实 Azure 凭据进行远端验证；浏览器视觉、原生应用/取消交互及浅色/深色展示需在对应版本的已连接 DSH 页面核验。
 

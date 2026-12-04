@@ -2,7 +2,8 @@
 // Synthetic local endpoints/credentials only; never uses a configured provider.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -13,6 +14,12 @@ import { noticeDefinition, receiptFromEvent } from '../notice-definition.js';
 
 if (!process.env.DSH_INSTALL_DIR || !process.versions.electron) throw new Error('Use the installed DSH Electron runtime, with DSH_INSTALL_DIR set.');
 const fromDsh = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json'));
+const { version: dshVersion } = fromDsh('./package.json');
+const { evaluatePluginCompatibility } = await import(pathToFileURL(fromDsh.resolve('@deepseek-ai/dsh-app-boot')));
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+assert.equal(evaluatePluginCompatibility(manifest, {}, dshVersion), undefined,
+  `DSH ${dshVersion} must accept ${manifest.name}@${manifest.version} without an exemption`);
+console.log(`PASS DSH ${dshVersion} accepts ${manifest.name}@${manifest.version} without an exemption`);
 const pi = await import(pathToFileURL(fromDsh.resolve('@deepseek-ai/dsh-llm-pi-ai')));
 const requests = [];
 let sequence = 0;
@@ -47,7 +54,7 @@ const server = createServer(async (req, res) => {
   const parts = [];
   for await (const part of req) parts.push(part);
   const body = JSON.parse(Buffer.concat(parts).toString());
-  requests.push({ path: req.url, body });
+  requests.push({ body, userAgent: req.headers['user-agent'] });
   if (req.url === '/responses/v1/responses') {
     // Simulate another Azure resource rejecting replay state produced by A.
     const bound = Array.isArray(body.input) && body.input.some(item => item?.id || item?.encrypted_content);
@@ -67,6 +74,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 let config = { providers: {} };
 const transport = createTransport(() => config);
 const dispose = transport.install();
+let layers = [transport];
 let adapter;
 const handle = Object.assign(() => {}, { replace() {} });
 const credentials = { resolve: async () => ({ value: 'synthetic-not-a-real-key' }) };
@@ -75,7 +83,10 @@ const ctx = {
   inject() {}, on() {},
   get: name => name === 'credentials' ? credentials : undefined,
   logger: { warn() {}, debug() {}, error() {} },
-  waterfall: (_name, request, _headers, next) => { transport.prepare(request); return next(); },
+  waterfall: (_name, request, _headers, next) => {
+    for (const layer of layers) layer.prepare(request);
+    return next();
+  },
   llm: {
     registerConfigurableProviders: () => handle,
     registerModelDiscovery() {},
@@ -92,7 +103,8 @@ function mount(api, segment) {
 async function run(messages, reasoning = true) {
   const options = { provider: 'fixture', model: 'fixture-model', messages, tools, ...(reasoning ? { reasoningEffort: 'high' } : {}), signal: AbortSignal.timeout(10000) };
   const chunks = [];
-  for await (const chunk of transport.stream(options, () => adapter.stream(options))) chunks.push(chunk);
+  const stream = layers.reduceRight((next, layer) => () => layer.stream(options, next), () => adapter.stream(options));
+  for await (const chunk of stream()) chunks.push(chunk);
   return chunks;
 }
 
@@ -132,7 +144,7 @@ try {
   ]);
   const before = structuredClone(history);
   const rejected = await run(history);
-  const raw = requests.at(-1).body;
+  const { body: raw, userAgent: originalUA } = requests.at(-1);
   assert.ok(raw.input.some(item => item.id === 'msg_resource_a'));
   assert.ok(raw.input.some(item => item.type === 'reasoning' && item.encrypted_content === 'fixture-resource-a-encrypted'));
   assert.ok(rejected.some(chunk => chunk.type === 'finish' && chunk.reason.kind === 'error'));
@@ -194,6 +206,31 @@ try {
   assert.equal(protectedFinish.reason.failure.code, 'AZURE_COMPAT_OPAQUE_HISTORY');
   assert.match(protectedFinish.reason.failure.message, /Azure history compatibility/, 'a safe compatibility error must not be hidden behind an SDK connection error');
   console.log('PASS opaque-history rejection reaches the user as an explicit compatibility error');
+
+  // Optional: pass the checkout of dsh-codex-ua to test the actual peer, not a mock.
+  if (process.argv[2]) {
+    const { createTransport: createCodexTransport } = await import(pathToFileURL(resolve(process.argv[2], 'transport.js')));
+    const userAgent = 'codex-ua-coexistence-fixture';
+    let codexEnabled = true;
+    const codex = createCodexTransport(() => ({ providers: { fixture: codexEnabled }, userAgent }));
+    const disposeCodex = codex.install();
+    layers = [transport, codex];
+    try {
+      await run(history);
+      assert.deepEqual(requests.at(-1), { body: sanitizeResponsesRequest(raw), userAgent });
+      config = { providers: {} };
+      await run(history);
+      assert.deepEqual(requests.at(-1), { body: raw, userAgent });
+      config = { providers: { fixture: true } };
+      codexEnabled = false;
+      await run(history);
+      assert.deepEqual(requests.at(-1), { body: sanitizeResponsesRequest(raw), userAgent: originalUA });
+      console.log('PASS both real plugins together: either switch can be turned off without disabling the other');
+    } finally {
+      layers = [transport];
+      disposeCodex();
+    }
+  }
 
   for (const api of ['openai-completions', 'anthropic-messages', 'google-generative-ai']) {
     mount(api, api);

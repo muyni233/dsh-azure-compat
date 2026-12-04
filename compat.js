@@ -43,7 +43,7 @@ export class AzureHistoryCompatibilityError extends Error {
     super(message);
     this.name = 'AzureHistoryCompatibilityError';
     this.code = code;
-    // DSH 0.2.2-rc.3 normalizes cross-package errors through matching own
+    // DSH normalizes cross-package errors through matching own
     // code/failure data (dsh-llm/src/adapter-failure.ts), not arbitrary SDK codes.
     this.failure = Object.freeze({ code, message });
   }
