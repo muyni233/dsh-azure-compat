@@ -8,10 +8,11 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const read = name => readFileSync(join(root, name), 'utf8');
 const manifest = JSON.parse(read('package.json'));
 
-test('bundle uses an independent namespace and pinned host compatibility', () => {
+test('bundle uses an independent namespace and declared host compatibility', () => {
   assert.equal(manifest.name, 'dsh-azure-compat');
-  assert.equal(manifest.engines.dsh, '0.2.2-rc.5');
-  assert.equal(manifest.dependencies.undici, '8.11.2');
+  assert.equal(manifest.engines.dsh, '^0.3.0-rc.3');
+  assert.equal(manifest.dependencies['@deepseek-ai/schemastery'], '~3.20.1');
+  assert.equal(manifest.dependencies.undici, '~8.12.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
   assert.match(read('cordis.patch.yml'), /id: azure-history-compat/);
   assert.doesNotMatch(read('cordis.patch.yml'), /(?:override|codex-user-agent|providers:)/);

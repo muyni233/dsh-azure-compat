@@ -113,9 +113,10 @@ window.__ModuleLoader__.load({
       }
     `;
 
-    // DSH 0.2.2-rc.5's saved provider row renders ProviderEditor as a direct
-    // child. Bind only to its native fold and footer; nested model/extension
-    // controls are not an editor. The slot, not the DOM, supplies the route ID.
+    // DSH ^0.3.0-rc.3's saved provider row renders ProviderEditor as a direct
+    // child with two FoldSection elements (Models, Customized settings) and an
+    // EditorFooter. Bind only to its native customized fold and footer; nested
+    // model/extension controls are not an editor. The slot supplies the route ID.
     function observeEditor(anchor, callbacks) {
       const card = anchor?.closest(`[data-slot="${CARD}"]`)?.parentElement;
       const section = card?.parentElement?.parentElement;
@@ -125,16 +126,20 @@ window.__ModuleLoader__.load({
       let current = null;
       let attempt = null;
       const locate = () => {
-        const candidates = card.querySelectorAll(':scope > div:not([data-slot]) > details');
-        if (candidates.length !== 1) return null;
-        const details = candidates[0];
-        const body = details?.querySelector(':scope > summary + div');
-        const catalog = body?.lastElementChild;
-        const editor = details?.parentElement;
-        const buttons = editor?.lastElementChild ? [...editor.lastElementChild.children] : [];
-        if (!catalog?.matches('section[aria-label]') || buttons.length !== 2
-          || buttons.some(button => !button.matches('button[type="button"]'))) return null;
-        return { body, catalog, editor, cancel: buttons[0], apply: buttons[1] };
+        const editors = [...card.querySelectorAll(':scope > div:not([data-slot])')].filter(el =>
+          el.querySelectorAll(':scope > section[aria-label]').length === 2);
+        if (editors.length !== 1) return null;
+        const editor = editors[0];
+        const customized = editor.querySelectorAll(':scope > section[aria-label]')[1];
+        const toggle = customized?.querySelector(':scope > div > button[type="button"][aria-expanded][aria-controls]');
+        const bodyId = toggle?.getAttribute('aria-controls');
+        const body = bodyId ? customized.lastElementChild : null;
+        if (!body || body.tagName !== 'DIV' || body.id !== bodyId) return null;
+        const footer = editor.lastElementChild;
+        const actions = footer?.tagName === 'DIV' ? footer.lastElementChild : null;
+        const buttons = actions?.tagName === 'DIV' ? [...actions.children] : [];
+        if (buttons.length !== 2 || buttons.some(button => !button.matches('button[type="button"]'))) return null;
+        return { body, editor, cancel: buttons[0], apply: buttons[1] };
       };
       const scan = () => {
         if (!card.isConnected) return;
@@ -154,7 +159,7 @@ window.__ModuleLoader__.load({
           else if (attempt.busy) attempt = null; // Failed native Apply keeps the draft.
         }
         if (next && mount.parentElement !== next.body) {
-          next.body.insertBefore(mount, next.catalog);
+          next.body.appendChild(mount);
         } else if (!next) mount.remove();
         callbacks.current.seat(next ? mount : null, next?.cancel.disabled ?? false);
       };
@@ -327,7 +332,7 @@ window.__ModuleLoader__.load({
         // This host seat is keyed, not additive. Compose only the Codex card
         // that explicitly opts in; leave any other winner under its own slot.
         // entries/subscribe/getVersion are public SlotRegistry source contracts
-        // in the exact pinned DSH version; not React internals or private fields.
+        // in the supported DSH 0.3.x release line; not React internals or private fields.
         const seatSubscribe = listener => ctx.slots.subscribe(CARD, listener);
         const seatVersion = () => ctx.slots.getVersion(CARD);
         const peers = () => ctx.slots.entries(CARD).filter(entry => entry.options.key === 'llm-pi-ai' && entry.component !== ProviderCard);

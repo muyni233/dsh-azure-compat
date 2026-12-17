@@ -1,11 +1,11 @@
 {
   "name": "dsh-azure-compat",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "Provider-scoped Azure cross-resource history compatibility for DSH Responses requests.",
   "repository": { "type": "git", "url": "git+https://github.com/muyni233/dsh-azure-compat.git" },
-  "engines": { "dsh": "0.2.2-rc.5" },
+  "engines": { "dsh": "^0.3.0-rc.3" },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -19,8 +19,8 @@
     "check": "node scripts/build-client.mjs --check && node --check index.js && node --check compat.js && node --check transport.js && node --check notice.js && node --check notice-definition.js && node --check client.js"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.19.0",
-    "undici": "8.11.2"
+    "@deepseek-ai/schemastery": "~3.20.1",
+    "undici": "~8.12.4"
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },

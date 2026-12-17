@@ -80,6 +80,7 @@ const handle = Object.assign(() => {}, { replace() {} });
 const credentials = { resolve: async () => ({ value: 'synthetic-not-a-real-key' }) };
 const ctx = {
   fiber: { entry: { options: { id: 'llm-pi-ai' } } },
+  reflect: { provide() {} },
   inject() {}, on() {},
   get: name => name === 'credentials' ? credentials : undefined,
   logger: { warn() {}, debug() {}, error() {} },
@@ -160,7 +161,9 @@ try {
   console.log('PASS valid msg/fc/rs IDs, encrypted reasoning, tool pairing, business JSON and frozen history');
 
   const { BlockAssembler, AssistantStreamAccumulator, expandAssistantStream, createAssistantMessage } = await import(pathToFileURL(fromDsh.resolve('@deepseek-ai/dsh-llm')));
-  const { Session } = await import(pathToFileURL(fromDsh.resolve('@deepseek-ai/dsh-session')));
+  const { buildSessionHeader } = await import(pathToFileURL(fromDsh.resolve('@deepseek-ai/dsh-session')));
+  const { ArraySessionData, SessionDataService } = await import(pathToFileURL(fromDsh.resolve('@deepseek-ai/dsh-session-data')));
+  const { Session } = await import(pathToFileURL(fromDsh.resolve('@deepseek-ai/dsh-session-store')));
   const assembler = new BlockAssembler();
   const accumulator = new AssistantStreamAccumulator();
   for (const [index, chunk] of success.entries()) {
@@ -172,7 +175,11 @@ try {
   const snapshot = accumulator.snapshot();
   assert.deepEqual(expandAssistantStream(JSON.parse(JSON.stringify(snapshot))).map(item => item.chunk), success);
   const completedMessage = createAssistantMessage({ content: assembler.blocks(), source: { provider: 'fixture', model: 'fixture-model', replayState: assembler.replayState } });
-  const session = Session.create('azure-notice-synthetic-session');
+  class MemorySessionData extends SessionDataService {
+    createData(header) { return new ArraySessionData({ header, inheritedEventCount: 0, events: [] }, this); }
+  }
+  const sessionDataService = new MemorySessionData(isolated);
+  const session = Session.fromData(new ArraySessionData({ header: buildSessionHeader('azure-notice-synthetic-session'), inheritedEventCount: 0, events: [] }, sessionDataService), { mode: 'create' });
   session.append('turn/start', { turn: 0 });
   session.append('step/start', { turn: 0, step: 0 });
   const committed = session.append('assistant/message', { turn: 0, step: 0, message: completedMessage, stream: snapshot }, { surfaceOp: 'append' });
