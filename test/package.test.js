@@ -10,8 +10,8 @@ const manifest = JSON.parse(read('package.json'));
 
 test('bundle uses an independent namespace and declared host compatibility', () => {
   assert.equal(manifest.name, 'dsh-azure-compat');
-  assert.equal(manifest.engines.dsh, '^0.3.0-rc.3');
-  assert.equal(manifest.dependencies['@deepseek-ai/schemastery'], '~3.20.1');
+  assert.equal(manifest.engines.dsh, '^0.4.0-rc.1');
+  assert.equal(manifest.dependencies['@deepseek-ai/schemastery'], '~3.21.0');
   assert.equal(manifest.dependencies.undici, '~8.12.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
   assert.match(read('cordis.patch.yml'), /id: azure-history-compat/);

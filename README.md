@@ -4,7 +4,7 @@
 
 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 添加按供应商控制的 **Azure 跨资源历史兼容** 开关，解决切换或轮换 Azure 资源后 OpenAI Responses 历史因资源绑定 ID / 加密推理无法重放的问题。
 
-`DSH ^0.3.0-rc.3` · `按供应商控制` · `OpenAI Responses` · `默认关闭`
+`DSH ^0.4.0-rc.1` · `按供应商控制` · `OpenAI Responses` · `默认关闭`
 
 ## 安装与使用
 

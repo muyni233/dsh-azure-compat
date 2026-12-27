@@ -113,7 +113,7 @@ window.__ModuleLoader__.load({
       }
     `;
 
-    // DSH ^0.3.0-rc.3's saved provider row renders ProviderEditor as a direct
+    // DSH ^0.4.0-rc.1's saved provider row renders ProviderEditor as a direct
     // child with two FoldSection elements (Models, Customized settings) and an
     // EditorFooter. Bind only to its native customized fold and footer; nested
     // model/extension controls are not an editor. The slot supplies the route ID.
@@ -332,7 +332,7 @@ window.__ModuleLoader__.load({
         // This host seat is keyed, not additive. Compose only the Codex card
         // that explicitly opts in; leave any other winner under its own slot.
         // entries/subscribe/getVersion are public SlotRegistry source contracts
-        // in the supported DSH 0.3.x release line; not React internals or private fields.
+        // in the supported DSH 0.4.x release line; not React internals or private fields.
         const seatSubscribe = listener => ctx.slots.subscribe(CARD, listener);
         const seatVersion = () => ctx.slots.getVersion(CARD);
         const peers = () => ctx.slots.entries(CARD).filter(entry => entry.options.key === 'llm-pi-ai' && entry.component !== ProviderCard);
